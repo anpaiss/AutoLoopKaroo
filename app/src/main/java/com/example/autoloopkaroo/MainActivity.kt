@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import com.example.autoloopkaroo.data.DistanceUnits
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
@@ -305,7 +306,7 @@ fun ConfigScreen(context: android.content.Context) {
                     steps = 239,
                     modifier = Modifier.weight(1f)
                 )
-                Text(text = "${localNearCueM.toInt()}${stringResource(R.string.config_meters_suffix)}")
+                Text(text = DistanceUnits.short(localNearCueM))
             }
 
             HorizontalDivider()
@@ -326,7 +327,7 @@ fun ConfigScreen(context: android.content.Context) {
                     steps = 239,
                     modifier = Modifier.weight(1f)
                 )
-                Text(text = "${localPostTurnM.toInt()}${stringResource(R.string.config_meters_suffix)}")
+                Text(text = DistanceUnits.short(localPostTurnM))
             }
 
             Button(

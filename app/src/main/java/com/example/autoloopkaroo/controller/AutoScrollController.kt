@@ -20,6 +20,8 @@ import io.hammerhead.karooext.models.RideProfile
 import io.hammerhead.karooext.models.RideState
 import io.hammerhead.karooext.models.ShowMapPage
 import io.hammerhead.karooext.models.StreamState
+import io.hammerhead.karooext.models.UserProfile
+import com.example.autoloopkaroo.data.DistanceUnits
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -148,6 +150,10 @@ class AutoScrollController(
         }
 
         consumerIds += karooSystem.addConsumer { event: ActiveRidePage -> scope.launch { onPage(event) } }
+        // feet in the settings for the riders who chose them on the Karoo
+        consumerIds += karooSystem.addConsumer { p: UserProfile ->
+            DistanceUnits.imperial = p.preferredUnit.distance == UserProfile.PreferredUnit.UnitType.IMPERIAL
+        }
 
         consumerIds += karooSystem.addConsumer { lap: Lap ->
             scope.launch {

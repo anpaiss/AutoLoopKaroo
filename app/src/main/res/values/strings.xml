@@ -7,7 +7,6 @@
     <string name="config_title">Auto Loop Karoo</string>
     <string name="config_page_label">Page %d</string>
     <string name="config_seconds_suffix">s</string>
-    <string name="config_meters_suffix">m</string>
     <string name="config_toggle_label">Auto Scroll</string>
     <string name="config_toggle_hint">Scroll starts automatically when a ride begins.</string>
     <string name="config_dwell_title">Time per page</string>
