@@ -111,7 +111,12 @@ class AutoScrollController(
                 // The saved settings at start: no "Auto Loop ON" and beep each time the Karoo starts (Gemini 6.A.1)
                 if (!configLoaded) {
                     configLoaded = true
-                    if (rideActive && cfg.isEnabled && scrollState == ScrollState.INACTIVE) enterScrolling(notify = cfg.autoAlerts)
+                    if (rideActive && cfg.isEnabled) when (scrollState) {
+                        ScrollState.INACTIVE -> enterScrolling(notify = cfg.autoAlerts)
+                        // a turn caught before the settings came: the loop starts after it (Gemini 9.E.1)
+                        ScrollState.NEAR_CUE, ScrollState.POST_TURN -> stateBeforeCue = ScrollState.SCROLLING
+                        else -> {}
+                    }
                     return@collect
                 }
                 if (cfg.isEnabled != old.isEnabled) {
