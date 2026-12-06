@@ -26,6 +26,17 @@ A [Hammerhead Karoo 3](https://www.hammerhead.io/karoo) extension that automatic
   </tr>
 </table>
 
+## What's new in the next version (not released yet)
+
+- **Feet** for the two distance sliders when the Karoo's profile is set to imperial.
+- **Fixes**
+  - No more "Auto Loop ON" alert and beep every time the Karoo starts.
+  - A turn reported at 0 m (or a missing distance) no longer sends you back to the map every minute.
+  - With one page only, or every page at 0 s, Auto Loop no longer keeps pressing forever.
+  - A page change that got lost no longer stops the loop until you change page by hand.
+  - A turn caught right after the Karoo starts no longer leaves the loop off after it.
+  - Saving in the app no longer undoes an on/off you made meanwhile from the field or the button.
+
 ## What's new in 1.2.4
 
 - **Automatic alerts, with their own switch.** Auto Loop shows a short alert when scrolling turns on or off. Now there are two kinds: the alerts for what **you** change (the toggle in the app or in the Switches field, the bottom-left button) always show; the alerts for what happens **by itself** (scroll ON when the ride starts or resumes and after a turn, scroll OFF on pause and at the end of the ride) follow the new **Automatic alerts** switch, on by default. Turn it off if you only want to hear about what you did. Scrolling itself is unchanged.
