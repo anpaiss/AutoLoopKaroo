@@ -167,7 +167,7 @@ Ride paused or ended
 ## Development Notes
 
 - **Target SDK 31**: Aligned with Karoo 3 (Android 12) for maximum stability and input handling.
-- **Extension ID**: `autoloopkaroo` (No dots, as required by Hammerhead SDK).
+- **Extension ID**: `autoloop-karoo` (No dots, as required by Hammerhead SDK).
 - **Bonus Action** `toggle_scroll`: the Karoo fires it from the bottom-left hardware button during a ride, or from SRAM AXS buttons / external ANT+ controllers bound to bonus actions. It is not in the Control Center.
 - **Switches**: the field, the popup and the switch protocol come from the [KarooSwitches](https://github.com/anpaiss/KarooSwitches) library. The switch itself is `AutoLoopSwitch`, an exported receiver behind a signature-level permission, so only extensions signed with the same key can see or flip it.
 

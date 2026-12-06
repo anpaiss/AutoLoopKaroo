@@ -74,6 +74,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true   // BuildConfig.VERSION_NAME for the KarooExtension version (it said 1.2.0)
     }
 }
 

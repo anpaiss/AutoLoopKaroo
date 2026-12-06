@@ -32,7 +32,8 @@ data class ScrollConfig(
     val lapButtonPauses: Boolean = true,
     /**
      * Alerts for what happens by itself: ride start or resume, pause and ride end, the resume after a turn.
-     * Off by default (14/11/2026): the alerts for what the rider changes (toggle, lap-button pause) always show.
+     * On by default since 1.2.4 (off from 14/11/2026 until then): the alerts for what the rider changes (toggle,
+     * lap-button pause) always show.
      */
     val autoAlerts: Boolean = true
 ) {
@@ -75,9 +76,9 @@ suspend fun Context.saveScrollEnabled(enabled: Boolean) {
     Switches.notifyChanged()   // the Switches field redraws (app toggle, bonus action)
 }
 
+/** Everything but the on/off: that has its own switch ([saveScrollEnabled]), and Save must not undo a toggle made meanwhile. */
 suspend fun Context.saveScrollConfig(config: ScrollConfig) {
     dataStore.edit { prefs ->
-        prefs[PrefsKeys.IS_ENABLED] = config.isEnabled
         prefs[PrefsKeys.PAGE_DWELL_MS] = config.pageDwellMs.toPageDwellString()
         prefs[PrefsKeys.NEAR_CUE_DISTANCE_M] = config.nearCueDistanceM
         prefs[PrefsKeys.POST_TURN_DISTANCE_M] = config.postTurnDistanceM

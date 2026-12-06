@@ -22,6 +22,7 @@ import io.hammerhead.karooext.models.ShowMapPage
 import io.hammerhead.karooext.models.StreamState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -34,6 +35,32 @@ import kotlinx.coroutines.launch
 private const val TAG = "AutoScrollController"
 
 private const val RESUME_ALERT_DELAY_MS = 3_000L
+/** No page event this long after a burst: a press was lost (screen off, Control Center): the loop goes on. */
+private const val BURST_WATCHDOG_MS = 5_000L
+/** A failed press is tried again after this, not at once. */
+private const val PRESS_RETRY_MS = 2_000L
+
+/** The scroll decisions with no Android in them, for the tests. */
+object ScrollLogic {
+    /**
+     * The presses to reach the next page that has a dwell, and that page; null when there is none but [current]
+     * (one page, or every other page at 0 s): then nothing is pressed (Gemini 6.A.3, 6/12/2026: all pages at 0 s
+     * pressed a whole round at once, forever).
+     */
+    fun burst(current: Int, size: Int, dwell: (Int) -> Long): Pair<Int, Int>? {
+        if (size < 2) return null
+        var presses = 1
+        var next = (current + 1) % size
+        while (dwell(next) == 0L && presses < size) {
+            presses++
+            next = (next + 1) % size
+        }
+        return if (next == current || dwell(next) == 0L) null else presses to next
+    }
+
+    /** A real distance to the next turn: 0, negative or not a number is "no turn" (end of route, rerouting). */
+    fun validTurnDistance(d: Double): Boolean = d.isFinite() && d > 0.0
+}
 
 enum class ScrollState { INACTIVE, SCROLLING, NEAR_CUE, POST_TURN, PAUSED }
 
@@ -41,14 +68,15 @@ class AutoScrollController(
     private val context: Context,
     private val karooSystem: KarooSystemService
 ) {
-    private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+    // One thread for every state change (Gemini 6.A.5): the consumers run on Binder threads and hand their
+    // events here, the loop and the timers run here too
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val scope = CoroutineScope(Dispatchers.Default.limitedParallelism(1) + SupervisorJob())
 
     @Volatile private var scrollState = ScrollState.INACTIVE
     @Volatile private var stateBeforeCue = ScrollState.INACTIVE
     @Volatile private var rideActive = false
 
-    // Consumers run on binder threads, the scroll loop on Dispatchers.Default: no locking
-    // needed (events never overlap in practice) but writes must be visible across threads.
     @Volatile private var currentPageIndex = 0
     // Pages set to 0 s are skipped with presses sent back to back; the page events of
     // the skipped ones arrive too and are ignored until burstTarget shows up (2 s at most).
@@ -56,6 +84,8 @@ class AutoScrollController(
     @Volatile private var burstAt = 0L
     @Volatile private var pages: List<RideProfile.Page> = emptyList()
     @Volatile private var config = ScrollConfig()
+    /** The saved settings came: before them [config] is the default, and their first value is no toggle. */
+    private var configLoaded = false
 
     private var scrollJob: Job? = null
     private var nearCueJob: Job? = null
@@ -67,7 +97,7 @@ class AutoScrollController(
     @Volatile private var currentOdometer = 0.0
 
     private val consumerIds = mutableListOf<String>()
-    private var navConsumerIds = mutableListOf<String>()
+    private val navConsumerIds = mutableListOf<String>()   // changed on the scope, cleared by stop(): under its lock
 
     @OptIn(FlowPreview::class)
     fun start() {
@@ -76,30 +106,60 @@ class AutoScrollController(
 
         scope.launch {
             context.scrollConfigFlow().debounce(300L).collect { cfg ->
-                val enabledChanged = cfg.isEnabled != config.isEnabled
+                val old = config
                 config = cfg
-                if (enabledChanged) {
+                // The saved settings at start: no "Auto Loop ON" and beep each time the Karoo starts (Gemini 6.A.1)
+                if (!configLoaded) {
+                    configLoaded = true
+                    if (rideActive && cfg.isEnabled && scrollState == ScrollState.INACTIVE) enterScrolling(notify = cfg.autoAlerts)
+                    return@collect
+                }
+                if (cfg.isEnabled != old.isEnabled) {
                     if (rideActive) {
-                        if (cfg.isEnabled && scrollState == ScrollState.INACTIVE) {
-                            enterScrolling()
-                        } else if (!cfg.isEnabled) {
+                        if (cfg.isEnabled) when (scrollState) {
+                            ScrollState.INACTIVE -> enterScrolling()
+                            // Turned on next to a turn: the map stays, the loop starts after it (Gemini 6.A.4)
+                            ScrollState.NEAR_CUE, ScrollState.POST_TURN -> {
+                                stateBeforeCue = ScrollState.SCROLLING
+                                notifyToggle(true)
+                            }
+                            else -> {}
+                        } else {
                             enterInactive()
                         }
                     } else {
                         notifyToggle(cfg.isEnabled)
                     }
+                } else if (cfg.pageDwellMs != old.pageDwellMs && scrollState == ScrollState.SCROLLING) {
+                    scheduleNextScroll()   // new dwells: also a loop that had nothing to press may move again
                 }
             }
         }
 
-        consumerIds += karooSystem.addConsumer { state: RideState ->
+        consumerIds += karooSystem.addConsumer { state: RideState -> scope.launch { onRideState(state) } }
+
+        consumerIds += karooSystem.addConsumer { event: ActiveRideProfile ->
+            scope.launch { pages = event.profile.pages.take(MAX_PAGES) }
+        }
+
+        consumerIds += karooSystem.addConsumer { event: ActiveRidePage -> scope.launch { onPage(event) } }
+
+        consumerIds += karooSystem.addConsumer { lap: Lap ->
+            scope.launch {
+                Log.d(TAG, "Lap #${lap.number} trigger=${lap.trigger}")
+                if (config.lapButtonPauses) togglePause() else Log.d(TAG, "Lap ignored: bottom-left button option is off")
+            }
+        }
+    }
+
+    private fun onRideState(state: RideState) {
             when (state) {
                 RideState.Recording -> {
                     rideActive = true
                     subscribeToNavigationStreams()
-                    if (config.isEnabled && scrollState == ScrollState.INACTIVE) {
+                    if (configLoaded && config.isEnabled && scrollState == ScrollState.INACTIVE) {
                         // The ride started or resumed by itself: an alert only with "Automatic alerts" on
-                        scope.launch { enterScrolling(notify = config.autoAlerts) }
+                        enterScrolling(notify = config.autoAlerts)
                     }
                 }
                 else -> {
@@ -113,34 +173,19 @@ class AutoScrollController(
                         resumeAlertJob?.cancel()
                         scrollState = ScrollState.INACTIVE
                         stateBeforeCue = ScrollState.INACTIVE
-                        if (config.autoAlerts) scope.launch { notifyToggle(false) }
+                        if (config.autoAlerts) notifyToggle(false)
                     }
                 }
             }
-        }
+    }
 
-        consumerIds += karooSystem.addConsumer { event: ActiveRideProfile ->
-            pages = event.profile.pages.take(MAX_PAGES)
-        }
-
-        consumerIds += karooSystem.addConsumer { event: ActiveRidePage ->
-            val idx = pages.indexOf(event.page)
-            if (idx >= 0) {
-                if (burstTarget >= 0 && idx != burstTarget && System.currentTimeMillis() - burstAt < 2_000L) {
-                    return@addConsumer
-                }
-                burstTarget = -1
-                currentPageIndex = idx
-                if (scrollState == ScrollState.SCROLLING) {
-                    scope.launch { scheduleNextScroll() }
-                }
-            }
-        }
-
-        consumerIds += karooSystem.addConsumer { lap: Lap ->
-            Log.d(TAG, "Lap #${lap.number} trigger=${lap.trigger}")
-            if (config.lapButtonPauses) togglePause() else Log.d(TAG, "Lap ignored: bottom-left button option is off")
-        }
+    private fun onPage(event: ActiveRidePage) {
+        val idx = pages.indexOf(event.page)
+        if (idx < 0) return
+        if (burstTarget >= 0 && idx != burstTarget && System.currentTimeMillis() - burstAt < 2_000L) return
+        burstTarget = -1
+        currentPageIndex = idx
+        if (scrollState == ScrollState.SCROLLING) scheduleNextScroll()
     }
 
     private fun togglePause() {
@@ -169,7 +214,7 @@ class AutoScrollController(
         notifyToggle(false, R.string.alert_scroll_paused)
     }
 
-    private fun subscribeToNavigationStreams() {
+    private fun subscribeToNavigationStreams() = synchronized(navConsumerIds) {
         if (navConsumerIds.isNotEmpty()) return
 
         navConsumerIds += karooSystem.addConsumer(
@@ -179,7 +224,7 @@ class AutoScrollController(
             if (state is StreamState.Streaming) {
                 val dist = state.dataPoint.values[DataType.Field.DISTANCE_TO_NEXT_TURN]
                     ?: return@addConsumer
-                onDistanceToTurn(dist)
+                scope.launch { onDistanceToTurn(dist) }
             }
         }
 
@@ -190,22 +235,28 @@ class AutoScrollController(
             if (state is StreamState.Streaming) {
                 val dist = state.dataPoint.values[DataType.Field.DISTANCE]
                     ?: return@addConsumer
-                currentOdometer = dist
-                if (scrollState == ScrollState.POST_TURN) {
-                    val traveled = currentOdometer - odometerAtTurn
-                    if (traveled >= config.postTurnDistanceM) onPostTurnComplete()
+                scope.launch {
+                    currentOdometer = dist
+                    if (scrollState == ScrollState.POST_TURN) {
+                        val traveled = currentOdometer - odometerAtTurn
+                        if (traveled >= config.postTurnDistanceM) onPostTurnComplete()
+                    }
                 }
             }
         }
     }
 
     private fun pauseNavigationStreams() {
-        navConsumerIds.forEach { karooSystem.removeConsumer(it) }
-        navConsumerIds.clear()
+        synchronized(navConsumerIds) {
+            navConsumerIds.forEach { karooSystem.removeConsumer(it) }
+            navConsumerIds.clear()
+        }
         lastDistanceToTurn = Double.MAX_VALUE
     }
 
     private fun onDistanceToTurn(dist: Double) {
+        // 0 or less: no turn ahead, not a turn at 0 m (it sent the map back every 60 s, Gemini 6.A.2)
+        if (!ScrollLogic.validTurnDistance(dist)) return
         if (!config.nearCueEnabled) {
             lastDistanceToTurn = dist
             return
@@ -314,7 +365,9 @@ class AutoScrollController(
 
     private fun enterInactive() {
         scrollState = ScrollState.INACTIVE
+        stateBeforeCue = ScrollState.INACTIVE
         scrollJob?.cancel()
+        nearCueJob?.cancel()
         resumeAlertJob?.cancel()
         notifyToggle(false)
     }
@@ -324,26 +377,27 @@ class AutoScrollController(
         scrollJob = scope.launch {
             val dwell = config.dwellForPage(currentPageIndex)
             if (dwell > 0L) delay(dwell.coerceAtLeast(1000L))   // a 0 s page reached by hand is left at once
-            if (isActive && scrollState == ScrollState.SCROLLING && pages.size > 1) {
-                // One press per page to skip, plus one, all back to back: the ride app never
-                // gets to draw the skipped pages (verified 16/10 with screen recordings; with
-                // a 50 ms gap they showed for 80 ms, with the old wait-for-page-event much longer).
-                var presses = 1
-                var next = (currentPageIndex + 1) % pages.size
-                while (config.dwellForPage(next) == 0L && presses < pages.size) {
-                    presses++
-                    next = (next + 1) % pages.size
-                }
-                burstTarget = next
-                burstAt = System.currentTimeMillis()
-                try {
-                    repeat(presses) { karooSystem.dispatch(PerformHardwareAction.TopRightPress) }
-                } catch (e: Exception) {
-                    Log.e(TAG, "dispatch TopRightPress failed", e)
-                    burstTarget = -1
-                    scheduleNextScroll()
-                }
+            if (!isActive || scrollState != ScrollState.SCROLLING) return@launch
+            // One press per page to skip, plus one, all back to back: the ride app never
+            // gets to draw the skipped pages (verified 16/10 with screen recordings; with
+            // a 50 ms gap they showed for 80 ms, with the old wait-for-page-event much longer).
+            val (presses, next) = ScrollLogic.burst(currentPageIndex, pages.size, config::dwellForPage) ?: return@launch
+            burstTarget = next
+            burstAt = System.currentTimeMillis()
+            try {
+                repeat(presses) { karooSystem.dispatch(PerformHardwareAction.TopRightPress) }
+            } catch (e: Exception) {
+                Log.e(TAG, "dispatch TopRightPress failed", e)
+                burstTarget = -1
+                delay(PRESS_RETRY_MS)
+                scheduleNextScroll()
+                return@launch
             }
+            // The page event reschedules, cancelling this job; none means a press was lost (Gemini 6.A.3)
+            delay(BURST_WATCHDOG_MS)
+            Log.w(TAG, "No page event after the presses → scrolling on")
+            burstTarget = -1
+            scheduleNextScroll()
         }
     }
 
@@ -381,13 +435,12 @@ class AutoScrollController(
     }
 
     fun stop() {
-        scrollJob?.cancel()
-        nearCueJob?.cancel()
-        resumeAlertJob?.cancel()
-        navConsumerIds.forEach { karooSystem.removeConsumer(it) }
-        navConsumerIds.clear()
+        scope.cancel()   // the jobs with it
+        synchronized(navConsumerIds) {
+            navConsumerIds.forEach { karooSystem.removeConsumer(it) }
+            navConsumerIds.clear()
+        }
         consumerIds.forEach { karooSystem.removeConsumer(it) }
         consumerIds.clear()
-        scope.cancel()
     }
 }

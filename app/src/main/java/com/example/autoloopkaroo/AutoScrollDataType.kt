@@ -14,6 +14,8 @@ import io.hammerhead.karooext.models.UpdateGraphicConfig
 import io.hammerhead.karooext.models.ViewConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import com.anpaiss.karooswitches.R as KsR
 
@@ -36,8 +38,9 @@ class AutoScrollDataType(
 
     override fun startStream(emitter: Emitter<StreamState>) {
         val job = CoroutineScope(Dispatchers.IO).launch {
-            appContext.scrollConfigFlow().collect { cfg ->
-                val value: Double = if (cfg.isEnabled) 1.0 else 0.0
+            // only the on/off: saving the dwells or the sounds must not redraw the field (Gemini 6.B.2)
+            appContext.scrollConfigFlow().map { it.isEnabled }.distinctUntilChanged().collect { on ->
+                val value: Double = if (on) 1.0 else 0.0
                 emitter.onNext(
                     StreamState.Streaming(
                         DataPoint(
@@ -56,12 +59,12 @@ class AutoScrollDataType(
         val maxStateSp = ((config.viewSize.second / context.resources.displayMetrics.density - CAPTION_DP) * STATE_FILL).coerceAtLeast(12f)
         val job = CoroutineScope(Dispatchers.Main).launch {
             emitter.onNext(UpdateGraphicConfig(showHeader = false))
-            appContext.scrollConfigFlow().collect { cfg ->
+            appContext.scrollConfigFlow().map { it.isEnabled }.distinctUntilChanged().collect { on ->
                 val views = RemoteViews(context.packageName, KsR.layout.ks_field)
                 views.setTextViewText(KsR.id.ks_caption, "AUTO LOOP")
-                views.setTextViewText(KsR.id.ks_state, if (cfg.isEnabled) "ON" else "OFF")
+                views.setTextViewText(KsR.id.ks_state, if (on) "ON" else "OFF")
                 views.setTextViewTextSize(KsR.id.ks_state, TypedValue.COMPLEX_UNIT_SP, minOf(STATE_SP, maxStateSp))
-                views.setTextColor(KsR.id.ks_state, context.getColor(if (cfg.isEnabled) KsR.color.ks_on else KsR.color.ks_off))
+                views.setTextColor(KsR.id.ks_state, context.getColor(if (on) KsR.color.ks_on else KsR.color.ks_off))
                 emitter.updateView(views)
             }
         }

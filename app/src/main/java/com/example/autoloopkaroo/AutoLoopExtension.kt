@@ -8,7 +8,7 @@ import io.hammerhead.karooext.extension.KarooExtension
 
 private const val TAG = "AutoLoop"
 
-class AutoLoopExtension : KarooExtension("autoloop-karoo", "1.2.0") {
+class AutoLoopExtension : KarooExtension("autoloop-karoo", BuildConfig.VERSION_NAME) {
 
     private lateinit var karooSystem: KarooSystemService
     private lateinit var controller: AutoScrollController
