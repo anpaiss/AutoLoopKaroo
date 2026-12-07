@@ -34,4 +34,11 @@ class ScrollLogicTest {
         assertFalse(ScrollLogic.validTurnDistance(Double.POSITIVE_INFINITY))
         assertTrue(ScrollLogic.validTurnDistance(12.5))
     }
+
+    @Test fun `back to the page before the turn, forward and wrapping`() {
+        assertEquals(0, ScrollLogic.pressesTo(2, 2, 5))
+        assertEquals(2, ScrollLogic.pressesTo(1, 3, 5))
+        assertEquals(3, ScrollLogic.pressesTo(4, 2, 5))   // map on page 4, back to page 2: 4→0→1→2
+        assertEquals(0, ScrollLogic.pressesTo(0, 1, 0))
+    }
 }

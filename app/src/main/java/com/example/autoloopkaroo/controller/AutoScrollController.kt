@@ -62,6 +62,9 @@ object ScrollLogic {
 
     /** A real distance to the next turn: 0, negative or not a number is "no turn" (end of route, rerouting). */
     fun validTurnDistance(d: Double): Boolean = d.isFinite() && d > 0.0
+
+    /** Presses (each one page forward, wrapping) from page [from] back to page [to]; 0 when already there. */
+    fun pressesTo(from: Int, to: Int, size: Int): Int = if (size <= 0) 0 else ((to - from) % size + size) % size
 }
 
 enum class ScrollState { INACTIVE, SCROLLING, NEAR_CUE, POST_TURN, PAUSED }
@@ -80,6 +83,11 @@ class AutoScrollController(
     @Volatile private var rideActive = false
 
     @Volatile private var currentPageIndex = 0
+    /**
+     * With the rotation off, the page the map was shown over for a turn: after the turn it comes back (Panarotta,
+     * 7/12/2026, it stayed on the map). -1: none, the rider was on the map already or moved to another page by hand.
+     */
+    @Volatile private var pageBeforeCue = -1
     // Pages set to 0 s are skipped with presses sent back to back; the page events of
     // the skipped ones arrive too and are ignored until burstTarget shows up (2 s at most).
     @Volatile private var burstTarget = -1
@@ -184,6 +192,7 @@ class AutoScrollController(
                         resumeAlertJob?.cancel()
                         scrollState = ScrollState.INACTIVE
                         stateBeforeCue = ScrollState.INACTIVE
+                        pageBeforeCue = -1
                         if (config.autoAlerts) notifyToggle(false)
                     }
                 }
@@ -196,6 +205,9 @@ class AutoScrollController(
         if (burstTarget >= 0 && idx != burstTarget && System.currentTimeMillis() - burstAt < 2_000L) return
         burstTarget = -1
         currentPageIndex = idx
+        // the rider chose another page by hand during the turn: no going back to the old one (Gemini 17.D)
+        if (pageBeforeCue >= 0 && (scrollState == ScrollState.NEAR_CUE || scrollState == ScrollState.POST_TURN) &&
+            !pages[idx].mapPage && idx != pageBeforeCue) pageBeforeCue = -1
         if (scrollState == ScrollState.SCROLLING) scheduleNextScroll()
     }
 
@@ -291,6 +303,8 @@ class AutoScrollController(
             ScrollState.INACTIVE -> {
                 if (dist < threshold) {
                     stateBeforeCue = ScrollState.INACTIVE
+                    // only from a page of a profile that has a map page: then the page events follow the map
+                    pageBeforeCue = currentPageIndex.takeIf { i -> pages.getOrNull(i)?.mapPage == false && pages.any { it.mapPage } } ?: -1
                     scrollState = ScrollState.NEAR_CUE
                     startNearCueTimeout()
                     try {
@@ -344,7 +358,27 @@ class AutoScrollController(
                 enterScrolling(notify = false)
                 if (config.autoAlerts) scheduleResumeAlert()
             }
-            else -> scrollState = ScrollState.INACTIVE
+            else -> {
+                scrollState = ScrollState.INACTIVE
+                backToPageBeforeCue()
+            }
+        }
+        pageBeforeCue = -1
+    }
+
+    private fun backToPageBeforeCue() {
+        val to = pageBeforeCue
+        if (to < 0 || to >= pages.size) return
+        val presses = ScrollLogic.pressesTo(currentPageIndex, to, pages.size)
+        if (presses == 0) return
+        Log.d(TAG, "Turn done → back to page $to ($presses presses)")
+        burstTarget = to
+        burstAt = System.currentTimeMillis()
+        try {
+            repeat(presses) { karooSystem.dispatch(PerformHardwareAction.TopRightPress) }
+        } catch (e: Exception) {
+            Log.e(TAG, "dispatch TopRightPress failed", e)
+            burstTarget = -1
         }
     }
 
@@ -377,6 +411,7 @@ class AutoScrollController(
     private fun enterInactive() {
         scrollState = ScrollState.INACTIVE
         stateBeforeCue = ScrollState.INACTIVE
+        pageBeforeCue = -1
         scrollJob?.cancel()
         nearCueJob?.cancel()
         resumeAlertJob?.cancel()
