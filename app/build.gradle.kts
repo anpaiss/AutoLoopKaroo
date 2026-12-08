@@ -125,10 +125,10 @@ val generateManifest by tasks.registering {
               "tags": ["performance"]
             }
             """.trimIndent()
-        out.asFile.writeText(manifest("Auto Loop Karoo",
+        out.asFile.writeText(manifest("Auto Loop for Karoo",
             "https://github.com/anpaiss/AutoLoopKaroo/releases/latest/download/AutoLoopKaroo.apk", version))
         outK2.asFile.parentFile.mkdirs()
-        outK2.asFile.writeText(manifest("Auto Loop Karoo (Karoo 2)",
+        outK2.asFile.writeText(manifest("Auto Loop for Karoo (Karoo 2)",
             "https://github.com/anpaiss/AutoLoopKaroo/releases/download/v$version-k2/AutoLoopKaroo-K2.apk", "$version-K2"))
     }
 }

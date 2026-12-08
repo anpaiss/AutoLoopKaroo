@@ -57,6 +57,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Auto Loop Karoo"
+rootProject.name = "AutoLoop"
 include(":app")
  

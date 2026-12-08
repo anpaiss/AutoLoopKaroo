@@ -4,7 +4,9 @@
 </picture>
 <a href="#karoo-2"><kbd>&nbsp;Karoo 2 owner? There is a build for you &rarr;&nbsp;</kbd></a>
 
-# Auto Loop Karoo
+# Auto Loop for Karoo
+
+*Formerly Auto Loop Karoo: same app, new name. An update installs over it and keeps your settings. On the Karoo it is listed as **Auto Loop**.*
 
 A [Hammerhead Karoo 3](https://www.hammerhead.io/karoo) extension that automatically scrolls through your ride data pages — so you can focus on riding. Also available for the [Karoo 2](#karoo-2).
 
@@ -117,7 +119,7 @@ From 1.1.0 the app also ships a Karoo **extension manifest**, so it can be liste
 
 ## Configuration
 
-Open the **Auto Loop Karoo** app on your Karoo:
+Open the **Auto Loop** app on your Karoo:
 
 | Setting | Description |
 |---|---|
@@ -136,7 +138,7 @@ Changes take effect immediately — no restart needed.
 
 ## Switches field
 
-Add the **Switches** data field (under Auto Loop Karoo) to any ride page. It shows **AUTO LOOP KAROO** with ON or OFF underneath, and a tap opens a popup over the ride screen with one button per switch of every installed extension that supports it: **Auto Loop** here, **Water alerts** in [PoiAhead](https://github.com/anpaiss/PoiAhead), more as they come. Tap a button to flip the switch, CLOSE or wait 20 seconds to dismiss. Touches outside the popup still reach the ride screen.
+Add the **Switches** data field (under Auto Loop) to any ride page. It shows **AUTO LOOP** with ON or OFF underneath, and a tap opens a popup over the ride screen with one button per switch of every installed extension that supports it: **Auto Loop** here, **Water alerts** in [PoiAhead](https://github.com/anpaiss/PoiAhead), more as they come. Tap a button to flip the switch, CLOSE or wait 20 seconds to dismiss. Touches outside the popup still reach the ride screen.
 
 The popup needs the overlay permission: open the app and press **Allow popup (overlay permission)** once. Each extension ships the same field through the shared [KarooSwitches](https://github.com/anpaiss/KarooSwitches) library, so whichever one you install first already gives you the popup, and the switches of the others appear as you install them. No extra APK is needed.
 
@@ -197,13 +199,15 @@ Ride paused or ended
 
 ## Support
 
-Auto Loop Karoo is free and open source, and will stay that way. If it made a ride better, you can [buy me a coffee on Ko-fi](https://ko-fi.com/anpaiss): it pays for the small things, a development board, a 3D-printed case, a few hours of testing on the trails.
+Auto Loop is free and open source, and will stay that way. If it made a ride better, you can [buy me a coffee on Ko-fi](https://ko-fi.com/anpaiss): it pays for the small things, a development board, a 3D-printed case, a few hours of testing on the trails.
 
 ## License
 
 MIT License — see [LICENSE](LICENSE) for details.
 
 Built with [karoo-ext](https://github.com/hammerheadnav/karoo-ext) by Hammerhead, licensed under the Apache License 2.0.
+
+Auto Loop is an independent project, not affiliated with or endorsed by SRAM or Hammerhead. Hammerhead and Karoo are trademarks of SRAM, LLC.
 
 If you build on this code, or on its ideas, a mention is much appreciated: a link to this repository is enough.
 
