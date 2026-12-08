@@ -277,6 +277,19 @@ class AutoScrollController(
         lastDistanceToTurn = Double.MAX_VALUE
     }
 
+    /**
+     * The map for a turn, unless the page shown has one already: the Karoo's ShowMapPage goes to a map page of its
+     * choice, not this one, and nothing came back from there (Andrea 8/12/2026: the first page has the map under ICE NEXT).
+     */
+    private fun showMapForTurn() {
+        if (pages.getOrNull(currentPageIndex)?.mapPage == true) return
+        try {
+            karooSystem.dispatch(ShowMapPage(zoom = false))
+        } catch (e: Exception) {
+            Log.e(TAG, "dispatch ShowMapPage failed", e)
+        }
+    }
+
     private fun onDistanceToTurn(dist: Double) {
         // 0 or less: no turn ahead, not a turn at 0 m (it sent the map back every 60 s, Gemini 6.A.2)
         if (!ScrollLogic.validTurnDistance(dist)) return
@@ -293,11 +306,7 @@ class AutoScrollController(
                     scrollState = ScrollState.NEAR_CUE
                     scrollJob?.cancel()
                     startNearCueTimeout()
-                    try {
-                        karooSystem.dispatch(ShowMapPage(zoom = false))
-                    } catch (e: Exception) {
-                        Log.e(TAG, "dispatch ShowMapPage failed", e)
-                    }
+                    showMapForTurn()
                 }
             }
             ScrollState.INACTIVE -> {
@@ -307,11 +316,7 @@ class AutoScrollController(
                     pageBeforeCue = currentPageIndex.takeIf { i -> pages.getOrNull(i)?.mapPage == false && pages.any { it.mapPage } } ?: -1
                     scrollState = ScrollState.NEAR_CUE
                     startNearCueTimeout()
-                    try {
-                        karooSystem.dispatch(ShowMapPage(zoom = false))
-                    } catch (e: Exception) {
-                        Log.e(TAG, "dispatch ShowMapPage failed", e)
-                    }
+                    showMapForTurn()
                 }
             }
             ScrollState.NEAR_CUE -> {
@@ -327,11 +332,7 @@ class AutoScrollController(
                     Log.d(TAG, "Near cue during POST_TURN at ${dist}m → map priority")
                     scrollState = ScrollState.NEAR_CUE
                     startNearCueTimeout()
-                    try {
-                        karooSystem.dispatch(ShowMapPage(zoom = false))
-                    } catch (e: Exception) {
-                        Log.e(TAG, "dispatch ShowMapPage failed", e)
-                    }
+                    showMapForTurn()
                 }
             }
             ScrollState.PAUSED -> {}
