@@ -38,6 +38,7 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        mavenLocal { content { includeGroup("com.github.anpaiss") } }
         maven {
             // KarooSwitches (GitHub Packages of the private repo anpaiss/KarooSwitches, same credentials)
             url = uri("https://maven.pkg.github.com/anpaiss/KarooSwitches")
