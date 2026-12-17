@@ -17,8 +17,14 @@ class AutoLoopExtension : KarooExtension("autoloop-karoo", BuildConfig.VERSION_N
         listOf(AutoScrollDataType("autoloop-karoo", applicationContext), SwitchesDataType("autoloop-karoo"))
     }
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        com.anpaiss.karoopanels.PanelNight.set(newConfig)
+    }
+
     override fun onCreate() {
         super.onCreate()
+        com.anpaiss.karoopanels.PanelNight.set(resources.configuration)   // the panels (Switches field) follow the Karoo's day and night
         Log.i(TAG, "Extension onCreate")
 
         karooSystem = KarooSystemService(applicationContext)

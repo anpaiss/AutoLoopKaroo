@@ -19,7 +19,7 @@ import com.anpaiss.karoopanels.Align
 import com.anpaiss.karoopanels.NumberFont
 import com.anpaiss.karoopanels.PanelLayout
 import com.anpaiss.karoopanels.PanelModel
-import com.anpaiss.karoopanels.PanelTheme
+import com.anpaiss.karoopanels.PanelNight
 import com.anpaiss.karoopanels.PanelView
 
 /**
@@ -55,13 +55,14 @@ class AutoScrollDataType(
     override fun startView(context: Context, config: ViewConfig, emitter: ViewEmitter) {
         val job = CoroutineScope(Dispatchers.Main).launch {
             emitter.onNext(UpdateGraphicConfig(showHeader = false))
-            appContext.scrollConfigFlow().map { it.isEnabled }.distinctUntilChanged().collect { on ->
+            kotlinx.coroutines.flow.combine(appContext.scrollConfigFlow().map { it.isEnabled }.distinctUntilChanged(),
+                PanelNight.of(context, config.preview)) { on, night -> on to night }.distinctUntilChanged().collect { (on, night) ->
                 // the Switches field's panel (karoopanels, Andrea 17/12/2026): ON green, OFF red
                 val (w, h) = config.viewSize
                 val m = PanelModel(w = w, h = h, wants = PanelLayout.Wants(side = false, bar = false, graph = false),
                     title = "AUTO LOOP", text = if (on) "ON" else "OFF", template = "OFF", align = Align.CENTER,
                     font = NumberFont.CONDENSED, digitH = 0f, textZone = if (on) 3 else 5, missing = false, side = emptyList(),
-                    bar = null, graph = null, edge = null, split = null, night = PanelTheme.isNight(context.resources.configuration))
+                    bar = null, graph = null, edge = if (on) 3 else 5, split = null, night = night)
                 emitter.updateView(PanelView.field(context, m.copy(digitH = PanelView.digitHeight(context, m)), band = false))
             }
         }
