@@ -1,8 +1,6 @@
 package com.example.autoloopkaroo
 
 import android.content.Context
-import android.util.TypedValue
-import android.widget.RemoteViews
 import com.example.autoloopkaroo.data.scrollConfigFlow
 import io.hammerhead.karooext.extension.DataTypeImpl
 import io.hammerhead.karooext.internal.Emitter
@@ -17,11 +15,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import com.anpaiss.karooswitches.R as KsR
+import com.anpaiss.karoopanels.Align
+import com.anpaiss.karoopanels.NumberFont
+import com.anpaiss.karoopanels.PanelLayout
+import com.anpaiss.karoopanels.PanelModel
+import com.anpaiss.karoopanels.PanelTheme
+import com.anpaiss.karoopanels.PanelView
 
 /**
  * The old "AUTO" status field. It shows the same switch as the Switches field, so it is drawn
- * exactly like it (the library's layout and colours: grey caption, green ON / red OFF) instead
+ * exactly like it (the panels' look: green ON / red OFF) instead
  * of a second style; kept because removing it would leave an empty cell on existing pages
  * (Andrea, 11/11/2026).
  */
@@ -29,12 +32,6 @@ class AutoScrollDataType(
     extension: String,
     private val appContext: Context
 ) : DataTypeImpl(extension, "auto_scroll_status") {
-
-    private companion object {
-        const val CAPTION_DP = 20f     // the caption row of ks_field
-        const val STATE_FILL = 0.62f   // same rule as the Switches field: ON never down on the bottom border
-        const val STATE_SP = 40f
-    }
 
     override fun startStream(emitter: Emitter<StreamState>) {
         val job = CoroutineScope(Dispatchers.IO).launch {
@@ -56,16 +53,16 @@ class AutoScrollDataType(
     }
 
     override fun startView(context: Context, config: ViewConfig, emitter: ViewEmitter) {
-        val maxStateSp = ((config.viewSize.second / context.resources.displayMetrics.density - CAPTION_DP) * STATE_FILL).coerceAtLeast(12f)
         val job = CoroutineScope(Dispatchers.Main).launch {
             emitter.onNext(UpdateGraphicConfig(showHeader = false))
             appContext.scrollConfigFlow().map { it.isEnabled }.distinctUntilChanged().collect { on ->
-                val views = RemoteViews(context.packageName, KsR.layout.ks_field)
-                views.setTextViewText(KsR.id.ks_caption, "AUTO LOOP")
-                views.setTextViewText(KsR.id.ks_state, if (on) "ON" else "OFF")
-                views.setTextViewTextSize(KsR.id.ks_state, TypedValue.COMPLEX_UNIT_SP, minOf(STATE_SP, maxStateSp))
-                views.setTextColor(KsR.id.ks_state, context.getColor(if (on) KsR.color.ks_on else KsR.color.ks_off))
-                emitter.updateView(views)
+                // the Switches field's panel (karoopanels, Andrea 17/12/2026): ON green, OFF red
+                val (w, h) = config.viewSize
+                val m = PanelModel(w = w, h = h, wants = PanelLayout.Wants(side = false, bar = false, graph = false),
+                    title = "AUTO LOOP", text = if (on) "ON" else "OFF", template = "OFF", align = Align.CENTER,
+                    font = NumberFont.CONDENSED, digitH = 0f, textZone = if (on) 3 else 5, missing = false, side = emptyList(),
+                    bar = null, graph = null, edge = null, split = null, night = PanelTheme.isNight(context.resources.configuration))
+                emitter.updateView(PanelView.field(context, m.copy(digitH = PanelView.digitHeight(context, m)), band = false))
             }
         }
         emitter.setCancellable { job.cancel() }
